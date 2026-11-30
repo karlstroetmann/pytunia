@@ -1,7 +1,8 @@
 """
 The command line interface of Jasmin (port of jasmin.Main).
 
-usage: python3 -m pytunia [-d <outpath>] [-g] [-e <encoding>] <file> ...
+usage: pytunia [-d <outpath>] [-g] [-e <encoding>] <file> ...
+   or: python3 -m pytunia [-d <outpath>] [-g] [-e <encoding>] <file> ...
 """
 
 import codecs

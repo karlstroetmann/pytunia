@@ -145,12 +145,16 @@ called from several threads at once.
 
 ### Command line
 
-For debugging, the command line of the Java version is available. It is not
-installed as a command:
+The command line of the Java version is installed as the command `pytunia`:
 
 ```
-python3 -m pytunia [-d <outpath>] [-g] [-e <encoding>] <file> [<file> ...]
+pytunia [-d <outpath>] [-g] [-e <encoding>] <file> [<file> ...]
 ```
+
+For example, `pytunia Hello.j` writes `Hello.class`. `python3 -m pytunia`
+does the same; it also works if the directory where pip installs commands is
+not in the `PATH`. The options and messages are those of Jasmin, so
+`pytunia -help` prints `usage: jasmin ...`.
 
 ### Low-level interface
 
@@ -392,7 +396,8 @@ class files, standard output, standard error and exit status.
   case and compares the class files, standard output and exit status with
   those of the Java version, and standard error for the cases without
   errors. It also checks the number formatting against Java for about
-  10,000 values.
+  10,000 values, and that the command `pytunia` runs `pytunia.main.main`
+  (the installed command is only run after `pip install -e .`).
 
 Running the tests needs neither Java nor Jasmin.
 

@@ -38,7 +38,8 @@ pytunia).
 pytunia/
   __init__.py      public API: assemble, assemble_string, AssemblyError, Diagnostic, ClassFile
   api.py           assemble() / assemble_string(); turns errors into AssemblyError
-  main.py          command line (python3 -m pytunia), port of jasmin.Main
+  main.py          command line (pytunia or python3 -m pytunia), port of jasmin.Main;
+                   pyproject.toml installs main.main as the command pytunia
   diagnostics.py   Diagnostic and AssemblyError
   jasmin.g         the grammar (Larkita syntax); string literals = reserved words
   parser.py        builds the Larkita parser from jasmin.g at import; parse(scanner);

@@ -36,6 +36,10 @@ Source = "https://github.com/karlstroetmann/pytunia"
 Issues = "https://github.com/karlstroetmann/pytunia/issues"
 "Original Jasmin" = "https://jasmin.sourceforge.net/"
 
+# the command pytunia, the same as python3 -m pytunia
+[project.scripts]
+pytunia = "pytunia.main:main"
+
 [project.optional-dependencies]
 pygments = ["pygments"]
 

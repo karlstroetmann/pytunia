@@ -21,8 +21,9 @@ Errors raise pytunia.AssemblyError; its attribute ``errors`` is a list of
 Diagnostic objects, and str(error) is the error output of the command
 line.
 
-For debugging, the original command line interface is available as
-``python3 -m pytunia [-d <outpath>] [-g] [-e <encoding>] <file> ...``.
+The original command line interface is installed as the command
+``pytunia [-d <outpath>] [-g] [-e <encoding>] <file> ...``; it can also be
+run as ``python3 -m pytunia``.
 """
 
 from .api import assemble, assemble_string
@@ -32,7 +33,7 @@ from .main import VERSION as JASMIN_VERSION
 
 # the version of pytunia (JASMIN_VERSION is the version of Jasmin that
 # pytunia reproduces)
-__version__ = "0.5"
+__version__ = "0.6"
 
 __all__ = ["assemble", "assemble_string", "AssemblyError", "Diagnostic",
            "ClassFile", "JASMIN_VERSION"]

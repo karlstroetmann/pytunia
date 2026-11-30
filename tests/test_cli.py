@@ -13,11 +13,14 @@ Run with:  python3 -m unittest discover -s tests     (in directory Python)
       or:  python3 tests/test_cli.py
 """
 
+import importlib
 import os
 import shutil
 import struct
 import sys
+import sysconfig
 import tempfile
+import tomllib
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +33,7 @@ from expected_errors import check_error_report  # noqa
 
 from pytunia import javacompat  # noqa
 from pytunia.javacompat import JavaHashtable, string_hash  # noqa
+from pytunia.main import main  # noqa
 
 
 def python_command():
@@ -158,6 +162,35 @@ class JavaCompatTests(unittest.TestCase):
         self.assertEqual(javacompat.modified_utf8("a\0b"), b"a\xc0\x80b")
         self.assertEqual(javacompat.modified_utf8("\ud83d\ude00"),
                          b"\xed\xa0\xbd\xed\xb8\x80")
+
+
+class CommandTests(unittest.TestCase):
+    """The command pytunia that pip installs ([project.scripts] in
+    pyproject.toml)."""
+
+    def test_entry_point(self):
+        with open(os.path.join(ROOT, 'pyproject.toml'), 'rb') as f:
+            scripts = tomllib.load(f)['project']['scripts']
+        module, function = scripts['pytunia'].split(':')
+        self.assertIs(getattr(importlib.import_module(module), function),
+                      main)
+
+    def test_installed_command(self):
+        command = shutil.which('pytunia', path=sysconfig.get_path('scripts'))
+        if command is None:
+            self.skipTest('the command pytunia is not installed '
+                          '(pip install -e .)')
+        name = 'Constants'
+        outdir = tempfile.mkdtemp()
+        try:
+            stdout, stderr, status, classes = run_case([command], name,
+                                                       outdir)
+        finally:
+            shutil.rmtree(outdir)
+        e_stdout, e_stderr, e_status, e_classes = read_expected(name)
+        self.assertEqual((e_stdout, e_stderr, e_status),
+                         (stdout, stderr, status))
+        self.assertTrue(e_classes == classes, 'class files differ')
 
 
 if __name__ == '__main__':
