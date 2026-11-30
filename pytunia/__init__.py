@@ -34,7 +34,7 @@ from .main import VERSION as JASMIN_VERSION
 
 # the version of pytunia (JASMIN_VERSION is the version of Jasmin that
 # pytunia reproduces)
-__version__ = "0.6"
+__version__ = "0.7"
 
 __all__ = ["assemble", "assemble_string", "AssemblyError", "Diagnostic",
            "ClassFile", "JASMIN_VERSION"]
