@@ -64,7 +64,8 @@ pytunia/
   insninfo.py      instruction table (jasmin.InsnInfo)
   javacompat.py    Java behaviour the output depends on (Hashtable order, Float.toString, ...)
   pygments_lexer.py  Pygments plugin 'pytunia': Pygments' JasminLexer plus the types in
-                   Java notation (only imported by Pygments; Pygments is optional)
+                   Java notation and the names of local variables (only imported by
+                   Pygments; Pygments is optional)
   jas/             port of Jasmin's jas package: constant pool, instructions, attributes
 tests/
   cases/*.j        ~90 test sources; a line "; ARGS: -g" gives command line options
@@ -74,7 +75,8 @@ tests/
   test_dots.py     the extension "Dots in class names" (no jasmin.jar results)
   test_java_types.py  the extension "Types in Java notation" (no jasmin.jar results)
   test_local_names.py  the extension "Names of local variables" (no jasmin.jar results)
-  test_pygments_lexer.py  the lexer; every case must lex as with JasminLexer
+  test_pygments_lexer.py  the lexer; every case must lex as with JasminLexer (except
+                   a name after iload in ErrGloups.j, which is a local variable)
 tools/fuzz_compare.py   differential fuzzing against jasmin.jar
 ```
 

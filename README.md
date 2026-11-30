@@ -170,7 +170,10 @@ pytunia registers a lexer `pytunia` for [Pygments](https://pygments.org). It
 extends the lexer of Jasmin that comes with Pygments by the
 [types in Java notation](#types-in-java-notation): the name of a type is
 coloured as a type, and the brackets `[]` of an array type and the commas
-between parameters as punctuation. Sources written with descriptors are
+between parameters as punctuation. It also knows the
+[names of local variables](#names-of-local-variables): `.locals` is
+coloured as a directive, and the names after it and in instructions like
+`iload n` as variables. Sources written with descriptors and numbers are
 coloured as by the lexer of Jasmin. The lexer needs Pygments, e.g.
 `pip install pytunia[pygments]`:
 
@@ -459,8 +462,10 @@ class files, standard output, standard error and exit status.
   names must give the same class file as the same class written with
   numbers, and errors in names must be reported.
 * `tests/test_pygments_lexer.py` checks the lexer for Pygments: every case
-  must be coloured as by the lexer of Jasmin, and the types in Java notation
-  must be coloured as types. It is skipped if Pygments is not installed.
+  must be coloured as by the lexer of Jasmin (except a name after `iload`
+  in an error case), the types in Java notation must be coloured as types,
+  and the names of local variables as variables. It is skipped if Pygments
+  is not installed.
 * `tests/test_cli.py` runs the command line (`python3 -m pytunia`) on every
   case and compares the class files, standard output and exit status with
   those of the Java version, and standard error for the cases without

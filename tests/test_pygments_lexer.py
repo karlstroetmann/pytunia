@@ -4,6 +4,8 @@ Tests of the lexer for Pygments in pytunia/pygments_lexer.py.  Sources in
 the notation of Jasmin must be coloured as by the lexer of Jasmin that comes
 with Pygments, and the types in Java notation must be coloured as types,
 with the brackets "[]" and the commas between parameters as punctuation.
+The names of local variables (.locals, iload n) must be coloured as
+variables.
 """
 
 import glob
@@ -36,14 +38,51 @@ class TestPygmentsLexer(unittest.TestCase):
 
     def test_jasmin_notation(self):
         from pygments.lexers.jvm import JasminLexer
+        from pygments.token import Name, String
+        from pytunia.localnames import INSTRUCTIONS
         from pytunia.pygments_lexer import PytuniaLexer
         sources = [DESCRIPTORS]
         for path in sorted(glob.glob(os.path.join(HERE, 'cases', '*.j'))):
             with open(path, encoding='utf-8', errors='replace') as handle:
                 sources.append(handle.read())
         for source in sources:
-            self.assertEqual(list(PytuniaLexer().get_tokens(source)),
-                             list(JasminLexer().get_tokens(source)))
+            tokens = list(PytuniaLexer().get_tokens(source))
+            jasmin_tokens = list(JasminLexer().get_tokens(source))
+            self.assertEqual([v for t, v in tokens],
+                             [v for t, v in jasmin_tokens])
+            for i, (token, jasmin_token) in enumerate(zip(tokens,
+                                                          jasmin_tokens)):
+                if token == jasmin_token:
+                    continue
+                # The one difference: a name as the operand of iload,
+                # istore, ... is the name of a local variable (e.g. in the
+                # error case ErrGloups.j), which Jasmin colours as a word.
+                self.assertEqual((token[0], jasmin_token[0]),
+                                 (Name.Variable, String.Other))
+                self.assertIn(tokens[i - 2][1], INSTRUCTIONS)
+
+    def test_local_names(self):
+        from pygments.token import Comment, Keyword, Name, Number, Punctuation
+        from pytunia.pygments_lexer import PytuniaLexer
+        source = ('.locals n, from,to , pop  ; comment\n'
+                  'iload n\n'
+                  'istore_w from\n'
+                  'iinc to -1\n'
+                  'iload 2\n'
+                  'aload_0\n'
+                  'goto n\n')
+        self.assertEqual(self.tokens(PytuniaLexer(), source), [
+            (Keyword.Reserved, '.locals'), (Name.Variable, 'n'),
+            (Punctuation, ','), (Name.Variable, 'from'), (Punctuation, ','),
+            (Name.Variable, 'to'), (Punctuation, ','), (Name.Variable, 'pop'),
+            (Comment.Single, '; comment'),
+            (Keyword.Reserved, 'iload'), (Name.Variable, 'n'),
+            (Keyword.Reserved, 'istore_w'), (Name.Variable, 'from'),
+            (Keyword.Reserved, 'iinc'), (Name.Variable, 'to'),
+            (Number.Integer, '-1'),
+            (Keyword.Reserved, 'iload'), (Number.Integer, '2'),
+            (Keyword.Reserved, 'aload_0'),
+            (Keyword.Reserved, 'goto'), (Name.Label, 'n')])
 
     def test_java_notation(self):
         from pygments.token import Keyword, Name, Punctuation
