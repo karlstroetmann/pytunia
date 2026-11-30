@@ -5,7 +5,7 @@ pytunia is a Python port of Jasmin 2.4, the assembler for the JVM. It turns
 the original `jasmin.jar`. That is the one hard requirement: every change must
 keep the class files identical. Error messages do *not* have to match Jasmin's.
 
-There are two deliberate exceptions. First (README, "Dots in class names"):
+There are three deliberate exceptions. First (README, "Dots in class names"):
 class names may be written with dots (`java.lang.Object`) everywhere, also in descriptors.
 Jasmin converts the dots to slashes only in some places and copies them into
 the class file elsewhere, which makes it invalid; pytunia converts them
@@ -25,8 +25,19 @@ types into descriptors at the same places as `convert_dots` (but not in
 annotations). A word that is a valid descriptor keeps its meaning, and a word
 that is neither stays unchanged, so every source that Jasmin accepts gives
 the same class file as before, unless Jasmin's is invalid. Jasmin rejects the
-joined signatures, so this is the one place where pytunia accepts more than
-Jasmin. `tests/test_java_types.py` tests it.
+joined signatures, so this is one of the two places where pytunia accepts
+more than Jasmin. `tests/test_java_types.py` tests it.
+
+Third (README, "Names of local variables"): `.locals n, s, i` declares the
+names of the local variables 0, 1, 2 and stands for `.limit locals 3`; the
+instructions in `localnames.INSTRUCTIONS` (`iload`, `istore`, `iinc`, ...)
+accept a name instead of the number. The grammar has the rule `".locals"
+WORD*`; `parser.name_locals` turns reserved words and instruction names into
+WORDs after `.locals` and after these instructions, so `from` or `pop` can be
+names; translator.py collects the names of a method before translating it
+(`declared_locals`) and plants the number. Jasmin rejects every source that
+uses `.locals` or a name, so this is the other place where pytunia accepts
+more than Jasmin. `tests/test_local_names.py` tests it.
 
 It needs Python 3.12+ and one dependency, the parser generator
 [Larkita](https://github.com/karlstroetmann/Larkita) (by the same author as
@@ -43,8 +54,10 @@ pytunia/
   diagnostics.py   Diagnostic and AssemblyError
   jasmin.g         the grammar (Larkita syntax); string literals = reserved words
   parser.py        builds the Larkita parser from jasmin.g at import; parse(scanner);
-                   join_signatures joins signatures in Java notation (new in pytunia)
+                   join_signatures joins signatures in Java notation (new in pytunia),
+                   name_locals makes reserved words names of local variables (new)
   javatypes.py     types in Java notation -> descriptors (new in pytunia)
+  localnames.py    names of local variables: .locals, iload <name> (new in pytunia)
   scanner.py       hand-written tokenizer (port of jasmin.Scanner), yields larkita.Token
   translator.py    walks the AST and calls ClassFile (= the semantic actions of parser.cup)
   classfile.py     ClassFile: builds the class (port of jasmin.ClassFile), reports errors
@@ -60,6 +73,7 @@ tests/
   test_api.py, test_cli.py, make_expected.py
   test_dots.py     the extension "Dots in class names" (no jasmin.jar results)
   test_java_types.py  the extension "Types in Java notation" (no jasmin.jar results)
+  test_local_names.py  the extension "Names of local variables" (no jasmin.jar results)
   test_pygments_lexer.py  the lexer; every case must lex as with JasminLexer
 tools/fuzz_compare.py   differential fuzzing against jasmin.jar
 ```
@@ -98,7 +112,8 @@ statement.
 Edit `jasmin.g` and the matching `case` in translator.py. The language must
 stay the same as Jasmin's: anything Jasmin accepts must be accepted, and
 anything it rejects must be rejected (except the method signatures in Java
-notation, see above). To check for conflicts, run
+notation and the names of local variables, see above). To check for
+conflicts, run
 
     python3 -c "from larkita import Larkita; Larkita.open('pytunia/jasmin.g', lexer='basic')"
 

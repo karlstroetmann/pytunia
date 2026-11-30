@@ -12,7 +12,7 @@ The methods of ClassFile are called in the same order and with the same
 arguments as by the semantic actions of Jasmin's parser (parser.cup), so
 that the class files are identical to those of Jasmin.
 
-There are two extensions (see README):
+There are three extensions (see README):
 
 * Dots in class names.  Jasmin converts the dots in class names to
   slashes (convert_dots) only in some places, e.g. in ".super" and in the
@@ -29,8 +29,14 @@ There are two extensions (see README):
   split_class_method_signature), in the descriptors of fields and local
   variables, in stack map frames and in the operands of instructions.
   Annotations keep the notation of the JVM.
+* Names of local variables (localnames.py): ".locals n, s, i" declares
+  the names of the local variables 0, 1, 2 and stands for ".limit locals
+  3"; the instructions that expect the number of a local variable accept
+  its name instead, e.g. "iload s" or "iinc i 1" (see method and
+  local_index).  Jasmin rejects every source that uses names.
 """
 
+from . import localnames
 from .jas import constants as rc
 from .javacompat import JavaInteger
 from .javatypes import class_operand, field_descriptor
@@ -97,6 +103,11 @@ def _line(node):
 class Translator(object):
     def __init__(self, class_file):
         self.cf = class_file
+        # the names of the local variables of the current method (name ->
+        # number), and which of .locals and .limit locals it has used
+        self.locals = {}
+        self.locals_seen = False
+        self.limit_locals_seen = False
 
     def translate(self, tree):
         """Translates the tree of a jas_file."""
@@ -259,6 +270,8 @@ class Translator(object):
         _, access, (_, signature), _, *statements, (_, end_line) = node
         name, descriptor = split_method_signature(signature)
         cf.new_method(name, descriptor, _access(access))
+        self.locals = self.declared_locals(statements)
+        self.locals_seen = self.limit_locals_seen = False
         for statement in statements:
             cf.set_line(_line(statement))
             match statement:
@@ -268,6 +281,24 @@ class Translator(object):
                     self.statement(body)
         cf.set_line(end_line)
         cf.end_method()
+
+    @staticmethod
+    def declared_locals(statements):
+        """The names of the local variables that the first .locals
+        directive among ``statements`` declares, as a dictionary that maps
+        every name to its number.  The names are valid in the whole method,
+        also before the directive.  (Errors in the directive are reported
+        when it is translated.)"""
+        for statement in statements:
+            match statement:
+                case ("statement", (".locals", *words), _):
+                    try:
+                        names = localnames.split_names(
+                            [word for _, word in words])
+                    except ValueError:
+                        return {}
+                    return {name: i for i, name in enumerate(names)}
+        return {}
 
     def statement(self, node):
         cf = self.cf
@@ -299,8 +330,20 @@ class Translator(object):
                 cf.plant_int_int(name, n1, n2)
             case ("instruction", ("INSN", name), ("NUM", number)):
                 cf.plant_num(name, number)
+            case ("instruction", ("INSN", name), ("WORD", word)) \
+                    if name in localnames.INSTRUCTIONS:
+                # the name of a local variable (new in pytunia)
+                index = self.local_index(name, word)
+                if index is not None:
+                    cf.plant_int(name, index)
             case ("instruction", ("INSN", name), ("WORD", word)):
                 cf.plant_word(name, word)
+            case ("instruction", ("INSN", "iinc" | "iinc_w" as name),
+                  ("WORD", word), ("INT", n)):
+                # the name of a local variable (new in pytunia)
+                index = self.local_index(name, word)
+                if index is not None:
+                    cf.plant_int_int(name, index, n)
             case ("instruction", ("INSN", name), ("WORD", word), ("INT", n)):
                 cf.plant_word_int(name, word, n)
             case ("instruction", ("INSN", name), ("WORD", word1),
@@ -320,6 +363,16 @@ class Translator(object):
                   default):
                 cf.new_tableswitch(low)
                 self.tableswitch(entries, default)
+
+    def local_index(self, insn, name):
+        """The number of the local variable ``name``, which is the operand
+        of the instruction ``insn``.  Reports an error and returns None if
+        the method declares no such name."""
+        index = self.locals.get(name)
+        if index is None:
+            self.cf.report_error("%s: '%s' is not declared as a local "
+                                 "variable (with .locals)" % (insn, name))
+        return index
 
     def lookupswitch(self, entries, default):
         cf = self.cf
@@ -373,7 +426,27 @@ class Translator(object):
                                    field_descriptor(descriptor),
                                    _optional(signature), register)
             case ((".limit", "locals"), ("INT", n)):
-                cf.set_var_size(n)
+                if self.locals_seen:
+                    self.both_locals_error()
+                else:
+                    cf.set_var_size(n)
+                self.limit_locals_seen = True
+            case (".locals", *words):
+                # the names of the local variables (new in pytunia)
+                if self.locals_seen:
+                    cf.report_error("a method can have only one .locals "
+                                    "directive")
+                elif self.limit_locals_seen:
+                    self.both_locals_error()
+                else:
+                    try:
+                        names = localnames.split_names(
+                            [word for _, word in words])
+                    except ValueError as e:
+                        cf.report_error(str(e))
+                    else:
+                        cf.set_var_size(len(names))
+                self.locals_seen = True
             case ((".limit", "stack"), ("INT", n)):
                 cf.set_stack_size(n)
             case (".limit", ("WORD", word), _):
@@ -402,6 +475,10 @@ class Translator(object):
                 self.stack_frame(offset, items)
             case _:
                 self.attribute(node)
+
+    def both_locals_error(self):
+        self.cf.report_error(".locals replaces .limit locals: a method cannot "
+                             "have both")
 
     def stack_frame(self, offset, items):
         cf = self.cf

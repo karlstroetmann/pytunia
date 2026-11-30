@@ -154,6 +154,7 @@ directive: ".var" INT "is" WORD WORD var_signature                        -> ".v
          | ".var" INT "is" WORD WORD var_signature "from" INT "to" INT    -> ".var"
          | ".limit" ("locals" | "stack") INT
          | ".limit" WORD INT
+         | ".locals" WORD*          // names of local variables, new in pytunia
          | ".line" INT
          | ".throws" WORD
          | ".catch" WORD "from" WORD "to" WORD "using" WORD  -> ".catch"

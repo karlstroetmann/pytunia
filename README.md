@@ -5,12 +5,14 @@
 pytunia is a Python port of [Jasmin 2.4](https://jasmin.sourceforge.net/).
 It translates assembly code for the Java Virtual Machine (`.j` files) into
 Java class files, and it produces **byte-for-byte the same class files** as
-the original `jasmin.jar`. There are two extensions: class names can be
+the original `jasmin.jar`. There are three extensions: class names can be
 written with dots, e.g. `java.lang.Object` instead of `java/lang/Object`
-(see [Dots in class names](#dots-in-class-names)), and types can be written
+(see [Dots in class names](#dots-in-class-names)), types can be written
 as in Java, e.g. `main(java.lang.String[]) void` instead of
 `main([Ljava/lang/String;)V` (see
-[Types in Java notation](#types-in-java-notation)).
+[Types in Java notation](#types-in-java-notation)), and local variables can
+have names, e.g. `iload sum` instead of `iload 1` (see
+[Names of local variables](#names-of-local-variables)).
 
 pytunia is a library written in pure Python. It needs Python 3.12 or newer
 and the parser generator [Larkita](https://github.com/karlstroetmann/Larkita),
@@ -189,8 +191,9 @@ These details of the Java version had to be reproduced exactly:
   as Jasmin's grammar (`parser.cup`), and pytunia's scanner splits the source
   into tokens as Jasmin's scanner does. A source file that Jasmin accepts is
   accepted by pytunia, and vice versa, except for method signatures in Java
-  notation, which only pytunia accepts (see
-  [Types in Java notation](#types-in-java-notation)). The methods that
+  notation and names of local variables, which only pytunia accepts (see
+  [Types in Java notation](#types-in-java-notation) and
+  [Names of local variables](#names-of-local-variables)). The methods that
   build the class are called in the same order and with the same arguments
   as by the actions of Jasmin's parser.
 * **Constant pool order.** Jasmin stores constant pool entries in a
@@ -292,6 +295,60 @@ Jasmin does not know this notation. It rejects signatures with blanks, and
 it copies the other types unchanged into the class file, which is then
 invalid.
 
+### Names of local variables
+
+Instead of `.limit locals`, a method can declare the names of its local
+variables with the directive `.locals`. The instructions that expect the
+number of a local variable then accept its name instead:
+
+```
+.method public static sum(int) int
+    .locals n, s            ; instead of .limit locals 2
+    .limit stack 2
+    ldc 0
+    istore s                ; the same as istore 1
+loop:
+    iload n                 ; the same as iload 0
+    ifeq finish
+    iload s
+    iload n
+    iadd
+    istore s
+    iinc n -1               ; the same as iinc 0 -1
+    goto loop
+finish:
+    iload s
+    ireturn
+.end method
+```
+
+* The names stand for the local variables 0, 1, 2, ... in the order in
+  which they are listed, and they are separated by commas. As in the JVM,
+  the parameters are the first local variables, so the names of the
+  parameters come first: in `sum`, `n` is the parameter. In `main`, the
+  first name is the one of the array of arguments, e.g.
+  `.locals args, i`.
+* `.locals` sets the number of local variables, as `.limit locals` does:
+  `.locals n, s` stands for `.limit locals 2`. A method has at most one
+  `.locals` directive, and not together with `.limit locals`.
+* The names can be used in `iload`, `istore`, `aload`, `astore`, `iinc`,
+  `ret`, and in the loads and stores of `long`, `float` and `double`
+  values, also in their `_w` forms. The numbers can still be used, also in
+  a method that declares names. The class file is the same as with the
+  numbers.
+* The names are valid in the whole method, also before the `.locals`
+  directive (like labels), and only there.
+* A name is an identifier of Java: letters, digits, `_` and `$`, not
+  starting with a digit. A reserved word of Jasmin, e.g. `from`, `to` or
+  `stack`, or the name of an instruction is a valid name, too.
+* Every name occupies one cell. A `long` or `double` value occupies two
+  cells, so a variable of these types needs a second name for its second
+  cell, e.g. `.locals x, x_high`.
+
+Jasmin does not know `.locals` and rejects instructions like `iload n`, so
+this extension does not change the class file of any source that Jasmin
+accepts.
+
 ### Known differences
 
 * Class names with dots are converted to slashes in more places than in
@@ -299,6 +356,10 @@ invalid.
 * Types can be written in Java notation (see
   [Types in Java notation](#types-in-java-notation)). So pytunia accepts
   some sources that Jasmin rejects.
+* Local variables can have names (see
+  [Names of local variables](#names-of-local-variables)): the directive
+  `.locals` and names as operands of instructions like `iload` are only
+  accepted by pytunia.
 * The error messages are different (see [Errors](#errors)). pytunia
   reports at most one syntax error, while Jasmin tries to continue after a
   syntax error.
@@ -331,6 +392,7 @@ method names are converted to snake_case.
 | `pytunia/insninfo.py` | `jasmin.InsnInfo`: instruction table |
 | `pytunia/jas/` | the `jas` package that writes class files (constant pool, instructions, Code attribute, annotations, StackMap frames, ...) |
 | `pytunia/javacompat.py` | emulation of the Java library behaviour that the output depends on |
+| `pytunia/localnames.py` | names of local variables (see [Names of local variables](#names-of-local-variables)); new in pytunia |
 | `pytunia/pygments_lexer.py` | the lexer for Pygments (see [Syntax highlighting](#syntax-highlighting)); new in pytunia |
 
 ### How a source file is assembled
@@ -341,7 +403,9 @@ method names are converted to snake_case.
    `NUM` and `RELATIVE` (see the comment at the top of `jasmin.g`).
 2. `pytunia.parser.join_signatures` joins the words of method signatures in
    Java notation that the scanner has split at blanks, e.g. `max(int,`,
-   `int)` and `int` become `max(int, int) int`.
+   `int)` and `int` become `max(int, int) int`. `pytunia.parser.name_locals`
+   turns reserved words and names of instructions into names where they
+   name a local variable, e.g. `from` in `iload from`.
 3. `pytunia.parser.parse` parses the tokens with the canonical LR(1) parser
    that Larkita generates from `jasmin.g` when pytunia is imported. The
    result is an abstract syntax tree made of nested tuples, e.g.
@@ -350,7 +414,8 @@ method names are converted to snake_case.
 4. `pytunia.translator.Translator` walks the tree with `match` statements and
    calls the methods of `ClassFile` (`set_class`, `new_method`, `plant`, ...).
    Types in Java notation are translated into descriptors by the functions
-   in `pytunia/javatypes.py`.
+   in `pytunia/javatypes.py`, and names of local variables into their
+   numbers.
 5. `ClassFile.to_bytes` writes the class file with the `jas` package.
 
 To change the syntax, edit `jasmin.g` and the matching case in
@@ -389,6 +454,10 @@ class files, standard output, standard error and exit status.
   [Types in Java notation](#types-in-java-notation): a class written in
   Java notation must give the same class file as the same class written with
   descriptors.
+* `tests/test_local_names.py` checks the extension
+  [Names of local variables](#names-of-local-variables): a class that uses
+  names must give the same class file as the same class written with
+  numbers, and errors in names must be reported.
 * `tests/test_pygments_lexer.py` checks the lexer for Pygments: every case
   must be coloured as by the lexer of Jasmin, and the types in Java notation
   must be coloured as types. It is skipped if Pygments is not installed.
@@ -420,7 +489,8 @@ the exit status or the presence of errors differ. Differences caused by the
 extensions are expected: a mutation can put a dot into a class name or a
 type in Java notation (e.g. `int`) where Jasmin expects a descriptor (see
 [Dots in class names](#dots-in-class-names) and
-[Types in Java notation](#types-in-java-notation)).
+[Types in Java notation](#types-in-java-notation)). The mutations do not
+produce names of local variables, which Jasmin rejects anyway.
 
 ```
 python3 tools/fuzz_compare.py --jar ../jasmin-2.4/jasmin.jar -n 20 tests/cases/*.j

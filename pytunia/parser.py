@@ -4,16 +4,18 @@ The parser for Jasmin source files.
 The grammar is in jasmin.g.  The parser generator Larkita turns it into a
 canonical LR(1) parser, which builds the abstract syntax tree of a source
 file as a nested tuple (see translator.py for how the tree is used).  The
-tokens come from pytunia's scanner (scanner.py), and join_signatures joins
-the words of method signatures that are written in Java notation.
+tokens come from pytunia's scanner (scanner.py), join_signatures joins
+the words of method signatures that are written in Java notation, and
+name_locals turns reserved words into names where a local variable is
+named.
 """
 
 from larkita import Larkita, Token, UnexpectedToken
 
-from . import insninfo
+from . import insninfo, localnames
 
-__all__ = ["KEYWORDS", "UnexpectedToken", "join_signatures", "parse",
-           "syntax_error_message"]
+__all__ = ["KEYWORDS", "UnexpectedToken", "join_signatures", "name_locals",
+           "parse", "syntax_error_message"]
 
 # (no output file: the description of the LR automaton is not needed here)
 _LARKITA = Larkita.open("jasmin.g", rel_to=__file__, lexer="basic",
@@ -42,7 +44,8 @@ def parse(scanner):
     """Parses the tokens that ``scanner`` (a scanner.Scanner) returns and
     returns the abstract syntax tree.  Raises UnexpectedToken if there is a
     syntax error; errors of the scanner are raised as JasError."""
-    return _LARKITA.parse_tokens(join_signatures(scanner.tokens()))
+    return _LARKITA.parse_tokens(
+        name_locals(join_signatures(scanner.tokens())))
 
 
 # the tokens that can be part of a signature in Java notation
@@ -112,6 +115,33 @@ def _join_signature(word, tokens):
         return word, following
     return (Token("WORD", " ".join(parts), line=word.line,
                   column=word.column), following)
+
+
+# the tokens that name_locals turns into names: reserved words and
+# instructions
+_NAME_PARTS = _SIGNATURE_PARTS - {"WORD"}
+
+
+def name_locals(tokens):
+    """Turns reserved words and names of instructions into WORDs where they
+    name a local variable (new in pytunia, see localnames.py): after
+    ".locals" up to the end of the line, and as the first operand of an
+    instruction like iload or iinc.  So "from", "to" or "pop" can be
+    names of local variables.  Jasmin rejects every source where this
+    changes a token."""
+    in_locals = False
+    after_insn = False
+    for token in tokens:
+        if (in_locals or after_insn) and token.type in _NAME_PARTS:
+            token = Token("WORD", str(token), line=token.line,
+                          column=token.column)
+        if token.type == "EOL":
+            in_locals = False
+        elif token.type == KEYWORDS[".locals"]:
+            in_locals = True
+        after_insn = (token.type == "INSN" and
+                      str(token) in localnames.INSTRUCTIONS)
+        yield token
 
 
 def _describe(token_type):
