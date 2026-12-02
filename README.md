@@ -5,7 +5,7 @@
 pytunia is a Python port of [Jasmin 2.4](https://jasmin.sourceforge.net/).
 It translates assembly code for the Java Virtual Machine (`.j` files) into
 Java class files, and it produces **byte-for-byte the same class files** as
-the original `jasmin.jar`, except that it fixes four bugs of Jasmin (see
+the original `jasmin.jar`, except that it fixes five bugs of Jasmin (see
 [Bugs of Jasmin that pytunia fixes](#bugs-of-jasmin-that-pytunia-fixes)).
 There are three extensions: class names can be
 written with dots, e.g. `java.lang.Object` instead of `java/lang/Object`
@@ -214,7 +214,7 @@ These details of the Java version had to be reproduced exactly:
   Java type (Integer, Long, Float, Double), since Jasmin's behaviour depends
   on it. Number parsing follows Java's rules.
 
-Quirks of Jasmin 2.4 that affect the output are kept on purpose, but four
+Quirks of Jasmin 2.4 that affect the output are kept on purpose, but five
 bugs of Jasmin 2.4 are fixed, although this changes the output (see
 [Bugs of Jasmin that pytunia fixes](#bugs-of-jasmin-that-pytunia-fixes)).
 
@@ -352,7 +352,7 @@ accepts.
 
 ### Bugs of Jasmin that pytunia fixes
 
-pytunia fixes four bugs of Jasmin 2.4. For the sources that they affect, its
+pytunia fixes five bugs of Jasmin 2.4. For the sources that they affect, its
 class files differ from those of `jasmin.jar`. They are identical to the
 class files of `jasmin.jar` with the same bugs fixed in its sources (see
 [Comparing with the Java version](#comparing-with-the-java-version)).
@@ -459,6 +459,25 @@ static field, since the JVM would reject the class. The JVM ignores the
 initial value of a non-static field, so pytunia leaves such a value as it
 is, as Jasmin does.
 
+#### Negative floats in annotations
+
+An annotation value of type `F` must be a float in Jasmin 2.4, but its
+scanner turns every negative number with a dot and the number 0.0 into a
+double, even with the suffix `f`. So Jasmin rejects `x F = -1.5` and
+`x F = 0.0` with the message "incompatible value for annotation field
+type", and there is no way to write such a value. pytunia converts the
+double to float:
+
+```
+.annotation visible LA;
+  x F = -1.5            ; -1.5f   (Jasmin: an error)
+  y F = 0.0             ; 0.0f    (Jasmin: an error)
+  a [F = 1.5 -2.5       ; 1.5f and -2.5f
+.end annotation
+```
+
+An int is still rejected for a value of type `F`, as in Jasmin.
+
 ### Known differences
 
 * Class names with dots are converted to slashes in more places than in
@@ -485,6 +504,9 @@ is, as Jasmin does.
   does not fit the type of a static field is an error, while Jasmin chooses
   the type of the constant by the type of the value (see
   [Initial values of fields](#initial-values-of-fields)).
+* An annotation value of type `F` can be a negative number or 0.0, which
+  Jasmin rejects (see
+  [Negative floats in annotations](#negative-floats-in-annotations)).
 * The error messages are different (see [Errors](#errors)). pytunia
   reports at most one syntax error, while Jasmin tries to continue after a
   syntax error.
@@ -600,6 +622,10 @@ standard error and exit status.
   [Initial values of fields](#initial-values-of-fields): the constants of
   fields whose initial values are converted or left as they are, and the
   errors for values that do not fit the type of a static field.
+* `tests/test_annotation_floats.py` checks the fix of
+  [Negative floats in annotations](#negative-floats-in-annotations): the
+  constants of annotation values of type `F` that the scanner turns into
+  doubles.
 * `tests/test_pygments_lexer.py` checks the lexer for Pygments: every case
   must be coloured as by the lexer of Jasmin (except a name after `iload`
   in an error case), the types in Java notation must be coloured as types,

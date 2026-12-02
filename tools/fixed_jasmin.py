@@ -2,7 +2,7 @@
 """
 Builds Jasmin 2.4 with the bugs fixed that pytunia fixes.
 
-pytunia fixes four bugs of Jasmin 2.4 (README, "Bugs of Jasmin that pytunia
+pytunia fixes five bugs of Jasmin 2.4 (README, "Bugs of Jasmin that pytunia
 fixes"), so for some sources its class files differ from those of
 jasmin.jar.  The reference for the expected test results
 (tests/make_expected.py) and for the differential fuzzing
@@ -108,6 +108,14 @@ FIXES = [
      '        CP cp;\n'
      '        value = fieldValue(access, desc, value);\n'
      '        // create a constant pool entry for the initial value\n'),
+    # Negative floats in annotations: an annotation value of type F must be
+    # a Float, but the scanner makes a Double of every negative number with
+    # a dot and of 0.0.  A Double is converted to float.
+    ('jas/AnnotationElement.java',
+     '        if(value instanceof Float)\n'
+     '          cp = new FloatCP(((Float)value).floatValue());',
+     '        if(value instanceof Float || value instanceof Double)\n'
+     '          cp = new FloatCP(((Number)value).floatValue());'),
 ]
 
 

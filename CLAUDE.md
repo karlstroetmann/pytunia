@@ -7,7 +7,7 @@ keep the class files identical. Error messages do *not* have to match Jasmin's.
 However, the author decided (2026-12-02) that a bug of Jasmin is fixed even if
 the class files then differ from Jasmin's.
 
-There are seven deliberate exceptions. First (README, "Dots in class names"):
+There are eight deliberate exceptions. First (README, "Dots in class names"):
 class names may be written with dots (`java.lang.Object`) everywhere, also in descriptors.
 Jasmin converts the dots to slashes only in some places and copies them into
 the class file elsewhere, which makes it invalid; pytunia converts them
@@ -80,8 +80,16 @@ as it is. `tests/test_field_values.py` and the cases `FieldValues.j` and
 `ErrFieldType.j` test it. In `Fields.j`, the field `withsig` (a `List` with
 the value `"x"`) is no longer static, since that is now an error.
 
+Eighth (README, "Negative floats in annotations"), a bug fix: Jasmin's
+`AnnotationElement` accepts only a Float for a value of type `F`, but the
+scanner makes a Double of every negative number with a dot and of 0.0, so
+`x F = -1.5` was an error that could not be avoided. `jas/annotation.py`
+converts a Double to float (an int is still an error).
+`tests/test_annotation_floats.py` and the case `AnnFloatNeg.j` (formerly the
+error case `ErrAnnFloatNeg.j`) test it.
+
 The expected results in `tests/expected/` and the differential fuzzing use
-`jasmin.jar` with these bugs fixed (the fourth to the seventh exception):
+`jasmin.jar` with these bugs fixed (the fourth to the eighth exception):
 `tools/fixed_jasmin.py` patches Jasmin's sources (the list `FIXES`) and
 compiles them. A new bug fix needs an entry there, and the cases it
 affects must be regenerated.
@@ -128,6 +136,7 @@ tests/
   test_double_literals.py  the fix "Doubles without the suffix d": constants of ldc2_w
                    and of annotation values
   test_field_values.py  the fix "Initial values of fields": converted values and errors
+  test_annotation_floats.py  the fix "Negative floats in annotations"
   test_pygments_lexer.py  the lexer; every case must lex as with JasminLexer (except
                    a name after iload in ErrGloups.j, which is a local variable)
 tools/fuzz_compare.py   differential fuzzing against jasmin.jar (with the fixed bugs)

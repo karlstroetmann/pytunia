@@ -10,8 +10,8 @@ given here (None: the error refers to no line).
 import re
 
 ERROR_LINES = {
-    'ErrAnnFloatNeg': 4, 'ErrAnnNotClosed': 5, 'ErrAnnParam': 4,
-    'ErrAnnRange': 4, 'ErrAnnSig': 4, 'ErrAnnTooMany': 4, 'ErrAnnValue': 4,
+    'ErrAnnNotClosed': 5, 'ErrAnnParam': 4, 'ErrAnnRange': 4,
+    'ErrAnnSig': 4, 'ErrAnnTooMany': 4, 'ErrAnnValue': 4,
     'ErrArrayType': 6, 'ErrAttrFile': 3, 'ErrBadArgs': 6, 'ErrBadArgs2': 6,
     'ErrBadArgs3': 6, 'ErrBadArgs4': 6, 'ErrBadEscape': 6, 'ErrBadNumber': 6,
     'ErrBadNumber2': 6, 'ErrBadNumber3': 6, 'ErrBadNumber4': 6,

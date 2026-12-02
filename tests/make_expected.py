@@ -5,7 +5,7 @@ Generate the expected results of the test cases with the original
 
 usage: python3 make_expected.py [path/to/jasmin.jar]
 
-pytunia fixes four bugs of Jasmin 2.4, so the results come from jasmin.jar
+pytunia fixes five bugs of Jasmin 2.4, so the results come from jasmin.jar
 with these bugs fixed in its sources (tools/fixed_jasmin.py).  The fixed
 jar is built from the sources next to jasmin.jar (src/, as in
 jasmin-2.4.zip).  The results depend on the version of Java:  Run this

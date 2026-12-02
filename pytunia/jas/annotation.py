@@ -6,7 +6,7 @@ jas.AnnotationAttr, jas.AnnotParamAttr and jas.AnnotDefAttr).
 from .cp import CP, AsciiCP, IntegerCP, FloatCP, DoubleCP, LongCP
 from .errors import JasError
 from ..javacompat import (JavaInteger, JavaLong, JavaFloat, JavaDouble,
-                          char_at, literal_double_value)
+                          char_at, float_value, literal_double_value)
 
 
 def parser_error():
@@ -158,8 +158,12 @@ class AnnotationElement(object):
                                    "of type")
                 cp = IntegerCP(val)
         elif sign == TYPE_FLOAT:
-            if isinstance(value, JavaFloat):
-                cp = FloatCP(float(value))
+            # Jasmin 2.4 only accepts a Float, but the scanner makes a Double
+            # of every negative number with a dot and of 0.0; pytunia
+            # converts a Double to float (README, "Negative floats in
+            # annotations")
+            if isinstance(value, (JavaFloat, JavaDouble)):
+                cp = FloatCP(float_value(value))
         elif sign == TYPE_DOUBLE:
             if isinstance(value, (JavaDouble, JavaFloat)):
                 cp = DoubleCP(literal_double_value(value))
