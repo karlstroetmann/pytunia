@@ -15,5 +15,6 @@
 .end method
 
 .method public <clinit>()V
+  .limit stack 1
   return
 .end method

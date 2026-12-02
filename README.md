@@ -220,6 +220,10 @@ change the output. For example:
 * `ldc2_w 0.1` stores the *float* value 0.1f as a double. Write `0.1d` to
   get the exact double.
 
+A bug of Jasmin 2.4 that produces an invalid class file is fixed, although
+this changes the output (see
+[Methods with a single instruction](#methods-with-a-single-instruction)).
+
 ### Dots in class names
 
 The Java Virtual Machine writes class names with slashes (`java/lang/Object`),
@@ -352,6 +356,30 @@ Jasmin does not know `.locals` and rejects instructions like `iload n`, so
 this extension does not change the class file of any source that Jasmin
 accepts.
 
+### Methods with a single instruction
+
+Jasmin keeps an instruction without operands (e.g. `return`) and `iinc` in a
+buffer, and it creates the code of a method only when the next statement
+empties this buffer. If such an instruction is the only statement of a
+method, e.g.
+
+```
+.method public static nothing()V
+    return
+.end method
+```
+
+Jasmin 2.4 writes the method without code, so the JVM rejects the class file
+with the message "Absent Code attribute in method that is not native or
+abstract". Moreover, Jasmin adds the instruction to the code of the next
+method, or loses it if there is no next method. pytunia adds the instruction
+to its own method. The class file is the one that Jasmin writes if the
+method contains the directive `.limit stack 1`, which creates the code at
+once. With the option `-g`, Jasmin already creates the code at once.
+
+Only for these sources does pytunia produce a different class file than
+Jasmin.
+
 ### Known differences
 
 * Class names with dots are converted to slashes in more places than in
@@ -363,6 +391,10 @@ accepts.
   [Names of local variables](#names-of-local-variables)): the directive
   `.locals` and names as operands of instructions like `iload` are only
   accepted by pytunia.
+* A method that consists of a single instruction without operands or a
+  single `iinc` gets this instruction as its code, while Jasmin writes it
+  without code (see
+  [Methods with a single instruction](#methods-with-a-single-instruction)).
 * The error messages are different (see [Errors](#errors)). pytunia
   reports at most one syntax error, while Jasmin tries to continue after a
   syntax error.
@@ -461,6 +493,11 @@ class files, standard output, standard error and exit status.
   [Names of local variables](#names-of-local-variables): a class that uses
   names must give the same class file as the same class written with
   numbers, and errors in names must be reported.
+* `tests/test_single_instruction.py` checks the fix of
+  [Methods with a single instruction](#methods-with-a-single-instruction): a
+  method that consists of a single instruction without operands or a single
+  `iinc` must give the same class file as the same method with the directive
+  `.limit stack 1`.
 * `tests/test_pygments_lexer.py` checks the lexer for Pygments: every case
   must be coloured as by the lexer of Jasmin (except a name after `iload`
   in an error case), the types in Java notation must be coloured as types,
@@ -494,8 +531,16 @@ the exit status or the presence of errors differ. Differences caused by the
 extensions are expected: a mutation can put a dot into a class name or a
 type in Java notation (e.g. `int`) where Jasmin expects a descriptor (see
 [Dots in class names](#dots-in-class-names) and
-[Types in Java notation](#types-in-java-notation)). The mutations do not
-produce names of local variables, which Jasmin rejects anyway.
+[Types in Java notation](#types-in-java-notation)), and it can delete all
+but one instruction of a method (see
+[Methods with a single instruction](#methods-with-a-single-instruction)).
+The mutations do not produce names of local variables, which Jasmin rejects
+anyway.
+
+`tests/make_expected.py` has to run `jasmin.jar` on Java 8. Since Java 19,
+`Float.toString` and `Double.toString` give different results, and the
+messages of some Java exceptions that Jasmin prints have changed, so a newer
+Java produces different expected results for some cases.
 
 ```
 python3 tools/fuzz_compare.py --jar ../jasmin-2.4/jasmin.jar -n 20 tests/cases/*.j

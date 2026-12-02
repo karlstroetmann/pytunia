@@ -11,5 +11,6 @@
 .end method
 
 .method public static fpstrict bridge varargs synthetic synchronized deflt()V
+  .limit stack 1
   return
 .end method

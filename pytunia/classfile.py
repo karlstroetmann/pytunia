@@ -386,6 +386,13 @@ class ClassFile(object):
             raise JasError(".end method without .method")
         if self.cur_annotation is not None:
             _opened_annotation("method")
+        if self.code is None:
+            # An instruction without operands (or iinc) only creates the code
+            # when the next statement flushes the buffer.  If it is the only
+            # instruction of the method, it is still in the buffer.  Jasmin
+            # 2.4 then writes the method without code and moves the
+            # instruction to the next method; pytunia adds it to this method.
+            self.flush_insn_buffer()
         code = self.code
         if code is not None:
             self.plant_label(self.END_METHOD)

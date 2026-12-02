@@ -10,7 +10,10 @@ the standard output, the exit status, and which files contain errors.
 results are saved for inspection.  Differences caused by pytunia's
 extensions are expected: a mutation can put a dot into a class name or a
 type in Java notation (e.g. "int") where Jasmin expects a descriptor
-(README, "Dots in class names" and "Types in Java notation").
+(README, "Dots in class names" and "Types in Java notation").  A mutation
+can also delete all but one instruction of a method, for which Jasmin
+writes an invalid class file (README, "Methods with a single
+instruction").
 
 usage: python3 fuzz_compare.py [-n ROUNDS] [-b BATCH] [-s SEED]
                                [--jar JASMIN_JAR] [--keep DIR] files...

@@ -4,8 +4,10 @@ pytunia is a Python port of Jasmin 2.4, the assembler for the JVM. It turns
 `.j` files into class files that are **byte-for-byte identical** to those of
 the original `jasmin.jar`. That is the one hard requirement: every change must
 keep the class files identical. Error messages do *not* have to match Jasmin's.
+However, the author decided (2026-12-02) that a bug of Jasmin is fixed even if
+the class files then differ from Jasmin's.
 
-There are three deliberate exceptions. First (README, "Dots in class names"):
+There are four deliberate exceptions. First (README, "Dots in class names"):
 class names may be written with dots (`java.lang.Object`) everywhere, also in descriptors.
 Jasmin converts the dots to slashes only in some places and copies them into
 the class file elsewhere, which makes it invalid; pytunia converts them
@@ -38,6 +40,18 @@ names; translator.py collects the names of a method before translating it
 (`declared_locals`) and plants the number. Jasmin rejects every source that
 uses `.locals` or a name, so this is the other place where pytunia accepts
 more than Jasmin. `tests/test_local_names.py` tests it.
+
+Fourth (README, "Methods with a single instruction"), a bug fix: an
+instruction without operands and `iinc` are buffered without creating the
+code of the method (`plant`, `plant_int_int`). If such an instruction is the
+only statement of a method, Jasmin's `endMethod` finds no code, writes the
+method without a Code attribute (an invalid class file) and leaves the
+instruction in the buffer, so it ends up in the next method.
+`ClassFile.end_method` flushes the buffer first. The result equals Jasmin's
+class file for the same method with `.limit stack 1`.
+`tests/test_single_instruction.py` tests it. The cases `Iface.j` and
+`Names.j` contained such methods (so their expected class files were
+invalid); they got a `.limit stack 1`.
 
 It needs Python 3.12+ and one dependency, the parser generator
 [Larkita](https://github.com/karlstroetmann/Larkita) (by the same author as
@@ -75,6 +89,7 @@ tests/
   test_dots.py     the extension "Dots in class names" (no jasmin.jar results)
   test_java_types.py  the extension "Types in Java notation" (no jasmin.jar results)
   test_local_names.py  the extension "Names of local variables" (no jasmin.jar results)
+  test_single_instruction.py  the fix "Methods with a single instruction" (no jasmin.jar results)
   test_pygments_lexer.py  the lexer; every case must lex as with JasminLexer (except
                    a name after iload in ErrGloups.j, which is a local variable)
 tools/fuzz_compare.py   differential fuzzing against jasmin.jar
@@ -131,12 +146,24 @@ Error cases check that no class file is written, the shape of the report, and
 the line in `expected_errors.py`. New error cases need an entry there.
 Regenerating `tests/expected/` and running `tools/fuzz_compare.py` need
 `jasmin.jar` (the original Jasmin 2.4, expected in `../jasmin-2.4/`). It is
-not in the repository.
+not in the repository; in iCloud Drive it is
+`Box/Software/jasmin-2.4/jasmin.jar`, so pass its path to `make_expected.py`.
+`make_expected.py` must run `jasmin.jar` on Java 8: since Java 19,
+`Float.toString` and `Double.toString` give different results (pytunia
+reproduces Java 8), and so do the messages of some Java exceptions that Jasmin
+prints, so a newer Java changes
+`Constants`, `numbers.txt` and the `stderr.txt` of some error cases. With a
+newer Java, regenerate only the cases that you changed, and only if they
+contain neither floating point numbers nor errors.
 
 ## Conventions
 
 - Quirks of Jasmin 2.4 that affect the output are kept on purpose (README,
-  "Compatibility with Jasmin"). Do not "fix" them.
+  "Compatibility with Jasmin"). Do not "fix" them, unless they are bugs: the
+  author wants bugs fixed even if the class files then differ from Jasmin's.
+  Describe such a fix in the README ("Known differences" and a section of its
+  own) and test it in a test file of its own, since `tests/expected/` holds
+  the results of `jasmin.jar`.
 - Java semantics live in javacompat.py: strings are UTF-16 code unit
   sequences, numbers keep their Java type (JavaInteger, JavaLong, ...).
 - `ClassFile` keeps no global state, so assemblies can run in parallel
