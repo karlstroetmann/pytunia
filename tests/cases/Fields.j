@@ -31,7 +31,7 @@
 .field public static final S4 Ljava/lang/String; = ""
 .field private transient volatile t I
 .field protected list Ljava/util/List; signature "Ljava/util/List<Ljava/lang/String;>;"
-.field static withsig Ljava/util/List; signature "Ljava/util/List<*>;" = "x"
+.field withsig Ljava/util/List; signature "Ljava/util/List<*>;" = "x"
 .field public synthetic enum E I
 .field 'class' I
 .field name I

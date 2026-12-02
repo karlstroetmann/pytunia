@@ -7,7 +7,7 @@ keep the class files identical. Error messages do *not* have to match Jasmin's.
 However, the author decided (2026-12-02) that a bug of Jasmin is fixed even if
 the class files then differ from Jasmin's.
 
-There are five deliberate exceptions. First (README, "Dots in class names"):
+There are seven deliberate exceptions. First (README, "Dots in class names"):
 class names may be written with dots (`java.lang.Object`) everywhere, also in descriptors.
 Jasmin converts the dots to slashes only in some places and copies them into
 the class file elsewhere, which makes it invalid; pytunia converts them
@@ -59,10 +59,32 @@ Fifth (README, "The wide prefix of iinc"), a bug fix: Jasmin's
 tests `constt < -128`. This changes the class file of almost every source
 with `iinc`. `tests/test_iinc.py` tests it.
 
+Sixth (README, "Doubles without the suffix d"), a bug fix: the scanner makes
+a Float of a literal like `0.1` (no suffix `d`, positive, in the range of
+float), and Jasmin widens this float to a double in `ldc2_w` and in
+annotation values of type `D`, so `ldc2_w 0.1` loaded 0.10000000149011612.
+`scanner.convert_number` keeps the double value of the literal in
+`JavaFloat.literal` (not for the suffixes `f` and `F`, which denote a
+float), and `javacompat.literal_double_value` returns it (used in
+`ClassFile.plant_num` and `jas/annotation.py`). `tests/test_double_literals.py`
+tests it; the case `Constants` (`ldc2_w 0.1`) was regenerated.
+
+Seventh (README, "Initial values of fields"), a bug fix: Jasmin's
+`beginField` chooses the type of the constant by the type of the value, so
+`.field static x D = 1` got an int constant and the JVM rejected the class
+("Inconsistent constant value type"). `classfile._field_value` converts the
+value to the type of the field (any number for `D` and `F`, an int for `J`)
+and raises a JasError for a value that does not fit a static field; for a
+non-static field, whose initial value the JVM ignores, such a value stays
+as it is. `tests/test_field_values.py` and the cases `FieldValues.j` and
+`ErrFieldType.j` test it. In `Fields.j`, the field `withsig` (a `List` with
+the value `"x"`) is no longer static, since that is now an error.
+
 The expected results in `tests/expected/` and the differential fuzzing use
-`jasmin.jar` with both bugs fixed: `tools/fixed_jasmin.py` patches Jasmin's
-sources (the list `FIXES`) and compiles them. A new bug fix needs an entry
-there, and the cases it affects must be regenerated.
+`jasmin.jar` with these bugs fixed (the fourth to the seventh exception):
+`tools/fixed_jasmin.py` patches Jasmin's sources (the list `FIXES`) and
+compiles them. A new bug fix needs an entry there, and the cases it
+affects must be regenerated.
 
 It needs Python 3.12+ and one dependency, the parser generator
 [Larkita](https://github.com/karlstroetmann/Larkita) (by the same author as
@@ -103,6 +125,9 @@ tests/
   test_local_names.py  the extension "Names of local variables" (no jasmin.jar results)
   test_single_instruction.py  the fix "Methods with a single instruction" (no jasmin.jar results)
   test_iinc.py     the fix "The wide prefix of iinc": the bytes of iinc at the limits
+  test_double_literals.py  the fix "Doubles without the suffix d": constants of ldc2_w
+                   and of annotation values
+  test_field_values.py  the fix "Initial values of fields": converted values and errors
   test_pygments_lexer.py  the lexer; every case must lex as with JasminLexer (except
                    a name after iload in ErrGloups.j, which is a local variable)
 tools/fuzz_compare.py   differential fuzzing against jasmin.jar (with the fixed bugs)
@@ -170,7 +195,12 @@ reproduces Java 8), and so do the messages of some Java exceptions that Jasmin
 prints, so a newer Java changes
 `Constants`, `numbers.txt` and the `stderr.txt` of some error cases. With a
 newer Java, regenerate only the cases that you changed, and only if they
-contain neither floating point numbers nor errors.
+contain neither floating point numbers nor errors. Only Java 21 is installed
+on the author's Mac; a JDK 8 for Apple silicon comes from conda-forge:
+`conda create -p <dir> -c conda-forge openjdk=8`, then put `<dir>/bin`
+first in `PATH` (for `java` and `javac`) when running `make_expected.py` or
+`fuzz_compare.py`. With it, `make_expected.py` reproduces every expected
+result.
 
 ## Conventions
 

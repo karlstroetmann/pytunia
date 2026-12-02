@@ -5,7 +5,7 @@
 pytunia is a Python port of [Jasmin 2.4](https://jasmin.sourceforge.net/).
 It translates assembly code for the Java Virtual Machine (`.j` files) into
 Java class files, and it produces **byte-for-byte the same class files** as
-the original `jasmin.jar`, except that it fixes two bugs of Jasmin (see
+the original `jasmin.jar`, except that it fixes four bugs of Jasmin (see
 [Bugs of Jasmin that pytunia fixes](#bugs-of-jasmin-that-pytunia-fixes)).
 There are three extensions: class names can be
 written with dots, e.g. `java.lang.Object` instead of `java/lang/Object`
@@ -214,11 +214,8 @@ These details of the Java version had to be reproduced exactly:
   Java type (Integer, Long, Float, Double), since Jasmin's behaviour depends
   on it. Number parsing follows Java's rules.
 
-Quirks of Jasmin 2.4 are kept on purpose, because changing them would
-change the output. For example, `ldc2_w 0.1` stores the *float* value 0.1f
-as a double. Write `0.1d` to get the exact double.
-
-Two bugs of Jasmin 2.4 are fixed, although this changes the output (see
+Quirks of Jasmin 2.4 that affect the output are kept on purpose, but four
+bugs of Jasmin 2.4 are fixed, although this changes the output (see
 [Bugs of Jasmin that pytunia fixes](#bugs-of-jasmin-that-pytunia-fixes)).
 
 ### Dots in class names
@@ -355,7 +352,7 @@ accepts.
 
 ### Bugs of Jasmin that pytunia fixes
 
-pytunia fixes two bugs of Jasmin 2.4. For the sources that they affect, its
+pytunia fixes four bugs of Jasmin 2.4. For the sources that they affect, its
 class files differ from those of `jasmin.jar`. They are identical to the
 class files of `jasmin.jar` with the same bugs fixed in its sources (see
 [Comparing with the Java version](#comparing-with-the-java-version)).
@@ -410,6 +407,58 @@ Since the code gets shorter, the offsets of the following instructions
 change as well. So this fix changes the class file of almost every source
 that uses `iinc`.
 
+#### Doubles without the suffix d
+
+Jasmin's scanner turns a number with a dot into a float if it has no
+suffix `d`, is positive and lies in the range of float. Where a double is
+needed, i.e. in `ldc2_w` and in annotation values of type `D`, Jasmin 2.4
+widens this float to a double. So `ldc2_w 0.1` loads 0.10000000149011612
+instead of 0.1, and `ldc2_w 123456.789` loads 123456.7890625; only
+`ldc2_w 0.1d` loads 0.1. Negative numbers are not affected, since they never
+become a float.
+
+As in Java, pytunia takes the double value of a literal without suffix. A
+literal with the suffix `f` or `F` denotes a float, so `ldc2_w 0.1f` still
+loads the float 0.1f widened to a double, as `double d = 0.1f;` does in
+Java:
+
+```
+ldc2_w 0.1      ; 0.1                    (Jasmin: 0.10000000149011612)
+ldc2_w 0.1d     ; 0.1
+ldc2_w 0.1f     ; 0.10000000149011612
+ldc 0.1         ; the float 0.1f, as before
+```
+
+Floats, e.g. in `ldc` and in annotation values of type `F`, are not
+affected.
+
+#### Initial values of fields
+
+Jasmin 2.4 chooses the type of the constant for the initial value of a field
+by the type of the value, not by the type of the field. So
+`.field static x D = 1` gets an int constant, `.field static x D = 0.1` a
+float constant, and `.field static x F = -1.5` a double constant, since the
+scanner turns a negative number with a dot into a double. The JVM rejects
+such a class with the message "Inconsistent constant value type".
+
+pytunia converts the value to the type of the field: every number to double
+or float for a field of type `D` or `F`, and an int to long for a field of
+type `J`. A literal like `0.1` gets its double value (see
+[Doubles without the suffix d](#doubles-without-the-suffix-d)):
+
+```
+.field public static x D = 1      ; 1.0     (Jasmin: the int 1)
+.field public static y D = 0.1    ; 0.1     (Jasmin: the float 0.1f)
+.field public static z F = -1.5   ; -1.5f   (Jasmin: the double -1.5)
+.field public static n J = 5      ; 5L      (Jasmin: the int 5)
+```
+
+If the value cannot be converted, e.g. in `.field static x I = 1.5` or for a
+number as the initial value of a `String`, pytunia reports an error for a
+static field, since the JVM would reject the class. The JVM ignores the
+initial value of a non-static field, so pytunia leaves such a value as it
+is, as Jasmin does.
+
 ### Known differences
 
 * Class names with dots are converted to slashes in more places than in
@@ -428,6 +477,14 @@ that uses `iinc`.
 * `iinc` gets the prefix `wide` only if the index or the increment needs
   it, while Jasmin uses it for every increment except 127 (see
   [The wide prefix of iinc](#the-wide-prefix-of-iinc)).
+* A number without the suffix `d` that is used as a double (`ldc2_w`,
+  annotation values of type `D`, initial values of fields of type `D`) has
+  the double value of the literal, while Jasmin widens its float value to a
+  double (see [Doubles without the suffix d](#doubles-without-the-suffix-d)).
+* The initial value of a field gets the type of the field, and a value that
+  does not fit the type of a static field is an error, while Jasmin chooses
+  the type of the constant by the type of the value (see
+  [Initial values of fields](#initial-values-of-fields)).
 * The error messages are different (see [Errors](#errors)). pytunia
   reports at most one syntax error, while Jasmin tries to continue after a
   syntax error.
@@ -535,6 +592,14 @@ standard error and exit status.
 * `tests/test_iinc.py` checks the fix of
   [The wide prefix of iinc](#the-wide-prefix-of-iinc): the bytes of `iinc`
   at the limits of the short form.
+* `tests/test_double_literals.py` checks the fix of
+  [Doubles without the suffix d](#doubles-without-the-suffix-d): the double
+  constants of `ldc2_w` and of annotation values for literals with and
+  without a suffix.
+* `tests/test_field_values.py` checks the fix of
+  [Initial values of fields](#initial-values-of-fields): the constants of
+  fields whose initial values are converted or left as they are, and the
+  errors for values that do not fit the type of a static field.
 * `tests/test_pygments_lexer.py` checks the lexer for Pygments: every case
   must be coloured as by the lexer of Jasmin (except a name after `iload`
   in an error case), the types in Java notation must be coloured as types,
@@ -572,16 +637,22 @@ the exit status or the presence of errors differ. Differences caused by the
 extensions are expected: a mutation can put a dot into a class name or a
 type in Java notation (e.g. `int`) where Jasmin expects a descriptor (see
 [Dots in class names](#dots-in-class-names) and
-[Types in Java notation](#types-in-java-notation)). The mutations do not produce names of local variables, which Jasmin rejects
-anyway.
+[Types in Java notation](#types-in-java-notation)). The mutations do not
+produce names of local variables, which Jasmin rejects anyway.
+
+```
+python3 tools/fuzz_compare.py --jar ../jasmin-2.4/jasmin.jar -n 20 tests/cases/*.j
+```
 
 `tests/make_expected.py` has to run `jasmin.jar` on Java 8. Since Java 19,
 `Float.toString` and `Double.toString` give different results, and the
 messages of some Java exceptions that Jasmin prints have changed, so a newer
-Java produces different expected results for some cases.
+Java produces different expected results for some cases. A JDK 8 for
+Apple silicon is available from conda-forge:
 
 ```
-python3 tools/fuzz_compare.py --jar ../jasmin-2.4/jasmin.jar -n 20 tests/cases/*.j
+conda create -p ~/jdk8 -c conda-forge openjdk=8
+PATH=~/jdk8/bin:$PATH python3 tests/make_expected.py ../jasmin-2.4/jasmin.jar
 ```
 
 ## License

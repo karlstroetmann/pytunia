@@ -53,7 +53,10 @@ def convert_number(s):
         if not s.endswith("d"):
             # see if it will fit into a float...
             if dc <= _FLOAT_MAX and dc >= _FLOAT_MIN:
-                return JavaFloat(to_float32(dc))
+                # pytunia keeps the double value of a literal that denotes
+                # a double (javacompat.literal_double_value)
+                literal = None if s.endswith(("f", "F")) else dc
+                return JavaFloat(to_float32(dc), literal)
             # if not, return a double
         return JavaDouble(dc)
     else:

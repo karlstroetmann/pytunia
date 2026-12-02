@@ -1,0 +1,2 @@
+ErrFieldType.j:5: JAS Error: initial value does not match the type of the field.
+ErrFieldType.j: Found 1 errors

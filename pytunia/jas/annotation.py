@@ -6,7 +6,7 @@ jas.AnnotationAttr, jas.AnnotParamAttr and jas.AnnotDefAttr).
 from .cp import CP, AsciiCP, IntegerCP, FloatCP, DoubleCP, LongCP
 from .errors import JasError
 from ..javacompat import (JavaInteger, JavaLong, JavaFloat, JavaDouble,
-                          char_at)
+                          char_at, literal_double_value)
 
 
 def parser_error():
@@ -162,7 +162,7 @@ class AnnotationElement(object):
                 cp = FloatCP(float(value))
         elif sign == TYPE_DOUBLE:
             if isinstance(value, (JavaDouble, JavaFloat)):
-                cp = DoubleCP(float(value))
+                cp = DoubleCP(literal_double_value(value))
         elif sign == TYPE_LONG:
             if isinstance(value, (JavaLong, JavaInteger)):
                 cp = LongCP(int(value))

@@ -272,11 +272,19 @@ class JavaLong(int):
 
 
 class JavaFloat(float):
-    """A java.lang.Float (the value is rounded to single precision)"""
-    java_type = "Float"
+    """A java.lang.Float (the value is rounded to single precision).
 
-    def __new__(cls, value):
-        return float.__new__(cls, to_float32(value))
+    literal is the double value of the literal from which the scanner made
+    this Float, if the literal denotes a double (see literal_double_value),
+    and None otherwise."""
+    java_type = "Float"
+    literal: float | None = None
+
+    def __new__(cls, value, literal=None):
+        self = float.__new__(cls, to_float32(value))
+        if literal is not None:
+            self.literal = literal
+        return self
 
     def to_java_string(self):
         return float_to_string(self)
@@ -316,6 +324,18 @@ def float_value(n):
 def double_value(n):
     """Number.doubleValue()"""
     return float(n)
+
+
+def literal_double_value(n):
+    """The value of a number that is used as a double (ldc2_w, an annotation
+    value of type D).  The scanner makes a Float of a literal without the
+    suffix d whose value fits into a float, e.g. 0.1, and Jasmin 2.4 widens
+    this float to a double, 0.10000000149011612.  pytunia takes the double
+    value of the literal instead, 0.1, unless the literal has the suffix f
+    or F (README, "Doubles without the suffix d")."""
+    if isinstance(n, JavaFloat) and n.literal is not None:
+        return n.literal
+    return double_value(n)
 
 
 def _long_to_float32(v):

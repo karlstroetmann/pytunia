@@ -35,10 +35,11 @@ from .jas import (JasError, ClassEnv, ClassCP, StringCP, IntegerCP, FloatCP,
                   TableswitchInsn, LookupswitchInsn, StackMap, VerifyFrame)
 from .diagnostics import Diagnostic
 from .jas.annotation import parser_error
+from .jas.constants import ACC_STATIC
 from .javacompat import (JavaException, JavaInteger, JavaLong, JavaFloat,
                          JavaDouble, DataOutput, number_to_string,
                          parse_int, parse_short, substring, int_value,
-                         long_value, float_value, double_value,
+                         long_value, float_value, literal_double_value,
                          to_java_string, from_java_string, printable)
 from .parser import UnexpectedToken, parse, syntax_error_message
 from .javatypes import class_operand, field_descriptor
@@ -75,6 +76,34 @@ def _is_number(name):
 
 _ARRAY_TYPES = {"boolean": 4, "char": 5, "float": 6, "double": 7,
                 "byte": 8, "short": 9, "int": 10, "long": 11}
+
+
+def _field_value(access, desc, value):
+    """The initial value of a field of type desc, converted to the type of
+    the field.  Jasmin 2.4 chooses the type of the constant by the type of
+    the value, so e.g. ".field static x D = 1" gets an int constant, and the
+    JVM rejects the class.  pytunia converts every number to double or float
+    for a field of type D or F (a Float from a literal like 0.1 to the double
+    value of the literal), and an int to long for a field of type J (README,
+    "Initial values of fields").  If the value does not fit the type of a
+    static field, it raises a JasError, since the JVM would reject the class;
+    the JVM ignores the initial value of a non-static field, so it is left
+    as it is."""
+    is_number = isinstance(value, (JavaInteger, JavaLong, JavaFloat,
+                                   JavaDouble))
+    if desc == "D" and is_number:
+        return JavaDouble(literal_double_value(value))
+    if desc == "F" and is_number:
+        return JavaFloat(float_value(value))
+    if desc == "J" and isinstance(value, (JavaInteger, JavaLong)):
+        return JavaLong(int(value))
+    if desc in ("Z", "B", "C", "S", "I") and isinstance(value, JavaInteger):
+        return value
+    if desc == "Ljava/lang/String;" and isinstance(value, str):
+        return value
+    if access & ACC_STATIC:
+        raise JasError("initial value does not match the type of the field")
+    return value
 
 
 class ClassFile(object):
@@ -329,6 +358,7 @@ class ClassFile(object):
         """.field directive (begins a field)"""
         ca = None
         if value is not None:
+            value = _field_value(access, desc, value)
             # create a constant pool entry for the initial value
             if isinstance(value, JavaInteger):
                 cp = IntegerCP(int(value))
@@ -564,7 +594,7 @@ class ClassFile(object):
                                               LongCP(long_value(val))))
             elif is_float:
                 self.buffer_insn(Insn.with_cp(insn.opcode,
-                                              DoubleCP(double_value(val))))
+                                              DoubleCP(literal_double_value(val))))
         else:
             raise JasError("Bad arguments for instruction " + name)
 
