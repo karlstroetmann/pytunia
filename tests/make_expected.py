@@ -5,6 +5,13 @@ Generate the expected results of the test cases with the original
 
 usage: python3 make_expected.py [path/to/jasmin.jar]
 
+pytunia fixes two bugs of Jasmin 2.4, so the results come from jasmin.jar
+with these bugs fixed in its sources (tools/fixed_jasmin.py).  The fixed
+jar is built from the sources next to jasmin.jar (src/, as in
+jasmin-2.4.zip).  The results depend on the version of Java:  Run this
+script with Java 8, since newer versions format some floating point
+numbers differently and print other messages for some exceptions.
+
 For every file cases/<name>.j the Java version of Jasmin is run (in the
 directory cases, with the extra command line arguments given in a line
 "; ARGS: ..." of the file) and its results are stored in expected/<name>:
@@ -28,6 +35,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+FIXED_JASMIN = os.path.join(os.path.dirname(HERE), 'tools', 'fixed_jasmin.py')
 CASES = os.path.join(HERE, 'cases')
 EXPECTED = os.path.join(HERE, 'expected')
 DEFAULT_JAR = os.path.join(HERE, os.pardir, os.pardir, 'jasmin-2.4',
@@ -169,9 +177,13 @@ def sync_tree(src, dst):
 
 def main():
     jar = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_JAR)
-    command = ['java', '-Dfile.encoding=UTF-8', '-jar', jar]
     work = tempfile.mkdtemp()
+    jar_dir = tempfile.mkdtemp()        # not in work, which becomes expected/
     try:
+        fixed = os.path.join(jar_dir, 'jasmin-fixed.jar')
+        subprocess.run([sys.executable, FIXED_JASMIN, jar, fixed], check=True,
+                       stdout=subprocess.DEVNULL)
+        command = ['java', '-Dfile.encoding=UTF-8', '-jar', fixed]
         for name in case_names():
             outdir = tempfile.mkdtemp()
             try:
@@ -199,6 +211,7 @@ def main():
         sync_tree(work, EXPECTED)
     finally:
         shutil.rmtree(work)
+        shutil.rmtree(jar_dir)
 
 
 if __name__ == '__main__':

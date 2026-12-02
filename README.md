@@ -5,7 +5,9 @@
 pytunia is a Python port of [Jasmin 2.4](https://jasmin.sourceforge.net/).
 It translates assembly code for the Java Virtual Machine (`.j` files) into
 Java class files, and it produces **byte-for-byte the same class files** as
-the original `jasmin.jar`. There are three extensions: class names can be
+the original `jasmin.jar`, except that it fixes two bugs of Jasmin (see
+[Bugs of Jasmin that pytunia fixes](#bugs-of-jasmin-that-pytunia-fixes)).
+There are three extensions: class names can be
 written with dots, e.g. `java.lang.Object` instead of `java/lang/Object`
 (see [Dots in class names](#dots-in-class-names)), types can be written
 as in Java, e.g. `main(java.lang.String[]) void` instead of
@@ -213,16 +215,11 @@ These details of the Java version had to be reproduced exactly:
   on it. Number parsing follows Java's rules.
 
 Quirks of Jasmin 2.4 are kept on purpose, because changing them would
-change the output. For example:
+change the output. For example, `ldc2_w 0.1` stores the *float* value 0.1f
+as a double. Write `0.1d` to get the exact double.
 
-* `iinc` gets a `wide` prefix unless the increment is exactly 127 (a typo in
-  Jasmin's `jas.IincOperand`).
-* `ldc2_w 0.1` stores the *float* value 0.1f as a double. Write `0.1d` to
-  get the exact double.
-
-A bug of Jasmin 2.4 that produces an invalid class file is fixed, although
-this changes the output (see
-[Methods with a single instruction](#methods-with-a-single-instruction)).
+Two bugs of Jasmin 2.4 are fixed, although this changes the output (see
+[Bugs of Jasmin that pytunia fixes](#bugs-of-jasmin-that-pytunia-fixes)).
 
 ### Dots in class names
 
@@ -356,7 +353,14 @@ Jasmin does not know `.locals` and rejects instructions like `iload n`, so
 this extension does not change the class file of any source that Jasmin
 accepts.
 
-### Methods with a single instruction
+### Bugs of Jasmin that pytunia fixes
+
+pytunia fixes two bugs of Jasmin 2.4. For the sources that they affect, its
+class files differ from those of `jasmin.jar`. They are identical to the
+class files of `jasmin.jar` with the same bugs fixed in its sources (see
+[Comparing with the Java version](#comparing-with-the-java-version)).
+
+#### Methods with a single instruction
 
 Jasmin keeps an instruction without operands (e.g. `return`) and `iinc` in a
 buffer, and it creates the code of a method only when the next statement
@@ -377,8 +381,34 @@ to its own method. The class file is the one that Jasmin writes if the
 method contains the directive `.limit stack 1`, which creates the code at
 once. With the option `-g`, Jasmin already creates the code at once.
 
-Only for these sources does pytunia produce a different class file than
-Jasmin.
+Only for these sources does this fix change the class file.
+
+#### The wide prefix of iinc
+
+The instruction `iinc index increment` has two forms. The short form takes
+three bytes: the opcode, the index as one byte and the increment as one
+signed byte. The wide form takes six bytes: the prefix `wide`, the opcode,
+and the index and the increment as two bytes each. The short form can be
+used if the index is at most 255 and the increment lies between -128 and
+127. `iinc_w` asks for the wide form.
+
+Jasmin 2.4 tests `constt < 127` instead of `constt < -128` (in
+`jas.IincOperand`), so it uses the wide form for every increment except
+127, e.g. for `iinc 1 1`. The class files are valid, but every such `iinc`
+takes three bytes more than necessary, and `javap` shows it as `iinc_w`.
+pytunia uses the wide form only if it is needed:
+
+```
+iinc 1 1        ; 84 01 01            (Jasmin: c4 84 00 01 00 01)
+iinc 1 -128     ; 84 01 80
+iinc 1 128      ; c4 84 00 01 00 80
+iinc 256 1      ; c4 84 01 00 00 01
+iinc_w 1 1      ; c4 84 00 01 00 01
+```
+
+Since the code gets shorter, the offsets of the following instructions
+change as well. So this fix changes the class file of almost every source
+that uses `iinc`.
 
 ### Known differences
 
@@ -395,6 +425,9 @@ Jasmin.
   single `iinc` gets this instruction as its code, while Jasmin writes it
   without code (see
   [Methods with a single instruction](#methods-with-a-single-instruction)).
+* `iinc` gets the prefix `wide` only if the index or the increment needs
+  it, while Jasmin uses it for every increment except 127 (see
+  [The wide prefix of iinc](#the-wide-prefix-of-iinc)).
 * The error messages are different (see [Errors](#errors)). pytunia
   reports at most one syntax error, while Jasmin tries to continue after a
   syntax error.
@@ -473,8 +506,9 @@ python3 -m unittest discover -s tests
 `tests/cases/` contains about 90 Jasmin files. They cover every instruction
 form, all directives (fields with constant values, annotations, stack maps,
 inner classes, debug information, ...), character encodings, and many kinds
-of errors. `tests/expected/` holds the results of `jasmin.jar` for each case:
-class files, standard output, standard error and exit status.
+of errors. `tests/expected/` holds the results of `jasmin.jar`, with the
+bugs fixed that pytunia fixes, for each case: class files, standard output,
+standard error and exit status.
 
 * `tests/test_api.py` assembles every case with `assemble()` and
   `assemble_string()`. The class files must be identical to those of the
@@ -498,6 +532,9 @@ class files, standard output, standard error and exit status.
   method that consists of a single instruction without operands or a single
   `iinc` must give the same class file as the same method with the directive
   `.limit stack 1`.
+* `tests/test_iinc.py` checks the fix of
+  [The wide prefix of iinc](#the-wide-prefix-of-iinc): the bytes of `iinc`
+  at the limits of the short form.
 * `tests/test_pygments_lexer.py` checks the lexer for Pygments: every case
   must be coloured as by the lexer of Jasmin (except a name after `iload`
   in an error case), the types in Java notation must be coloured as types,
@@ -517,7 +554,11 @@ Running the tests needs neither Java nor Jasmin.
 The following tools need the original Jasmin 2.4 (`jasmin-2.4.zip` from the
 [Jasmin project on SourceForge](https://sourceforge.net/projects/jasmin/)).
 By default they look for it in a directory `jasmin-2.4` next to the
-repository.
+repository. They also need its sources (the directory `src` next to
+`jasmin.jar`, as in `jasmin-2.4.zip`) and `javac`: `tools/fixed_jasmin.py`
+compiles a copy of `jasmin.jar` in which the bugs are fixed that pytunia
+fixes (see [Bugs of Jasmin that pytunia fixes](#bugs-of-jasmin-that-pytunia-fixes)),
+and both tools use this copy.
 
 To regenerate the expected test results (needs `java` and `javac`):
 
@@ -531,10 +572,7 @@ the exit status or the presence of errors differ. Differences caused by the
 extensions are expected: a mutation can put a dot into a class name or a
 type in Java notation (e.g. `int`) where Jasmin expects a descriptor (see
 [Dots in class names](#dots-in-class-names) and
-[Types in Java notation](#types-in-java-notation)), and it can delete all
-but one instruction of a method (see
-[Methods with a single instruction](#methods-with-a-single-instruction)).
-The mutations do not produce names of local variables, which Jasmin rejects
+[Types in Java notation](#types-in-java-notation)). The mutations do not produce names of local variables, which Jasmin rejects
 anyway.
 
 `tests/make_expected.py` has to run `jasmin.jar` on Java 8. Since Java 19,

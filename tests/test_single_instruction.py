@@ -14,7 +14,8 @@ A directive ".limit stack 1" creates the code at once, so Jasmin assembles the
 same method correctly if it contains this directive.  As 1 is the default of
 ".limit stack", the method without the directive must give the same class
 file as the method with it.  The expected results in expected/ come from
-jasmin.jar, so this fix is tested here.
+jasmin.jar with this bug fixed (tools/fixed_jasmin.py), but no case contains
+such a method, so this fix is tested here.
 """
 
 import os

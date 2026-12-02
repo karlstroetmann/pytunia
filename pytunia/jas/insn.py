@@ -202,10 +202,10 @@ class IincOperand(InsnOperand):
     def __init__(self, vindex, constt, wide):
         self.vindex = vindex
         self.constt = constt
-        # NB: "constt < 127" (instead of "constt < -128") is a bug of the
-        # original implementation, kept here for compatibility: every iinc
-        # whose increment is not 127 gets a wide prefix.
-        self.wide = (wide or vindex > 255 or constt > 127 or constt < 127)
+        # Jasmin 2.4 tests "constt < 127" instead of "constt < -128", so
+        # every iinc whose increment is not 127 gets a wide prefix.  pytunia
+        # fixes this bug (README, "The wide prefix of iinc").
+        self.wide = (wide or vindex > 255 or constt > 127 or constt < -128)
 
     def size(self, env, ce):
         return 5 if self.wide else 2

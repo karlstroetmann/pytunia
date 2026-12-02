@@ -7,7 +7,7 @@ keep the class files identical. Error messages do *not* have to match Jasmin's.
 However, the author decided (2026-12-02) that a bug of Jasmin is fixed even if
 the class files then differ from Jasmin's.
 
-There are four deliberate exceptions. First (README, "Dots in class names"):
+There are five deliberate exceptions. First (README, "Dots in class names"):
 class names may be written with dots (`java.lang.Object`) everywhere, also in descriptors.
 Jasmin converts the dots to slashes only in some places and copies them into
 the class file elsewhere, which makes it invalid; pytunia converts them
@@ -53,6 +53,17 @@ class file for the same method with `.limit stack 1`.
 `Names.j` contained such methods (so their expected class files were
 invalid); they got a `.limit stack 1`.
 
+Fifth (README, "The wide prefix of iinc"), a bug fix: Jasmin's
+`IincOperand` tests `constt < 127` instead of `constt < -128`, so every
+`iinc` whose increment is not 127 got the prefix `wide`. `jas/insn.py`
+tests `constt < -128`. This changes the class file of almost every source
+with `iinc`. `tests/test_iinc.py` tests it.
+
+The expected results in `tests/expected/` and the differential fuzzing use
+`jasmin.jar` with both bugs fixed: `tools/fixed_jasmin.py` patches Jasmin's
+sources (the list `FIXES`) and compiles them. A new bug fix needs an entry
+there, and the cases it affects must be regenerated.
+
 It needs Python 3.12+ and one dependency, the parser generator
 [Larkita](https://github.com/karlstroetmann/Larkita) (by the same author as
 pytunia).
@@ -83,16 +94,19 @@ pytunia/
   jas/             port of Jasmin's jas package: constant pool, instructions, attributes
 tests/
   cases/*.j        ~90 test sources; a line "; ARGS: -g" gives command line options
-  expected/        results of jasmin.jar per case (generated, do not edit by hand)
+  expected/        results of jasmin.jar with the fixed bugs per case (generated, do not
+                   edit by hand)
   expected_errors.py  line of the first error for every case with errors
   test_api.py, test_cli.py, make_expected.py
   test_dots.py     the extension "Dots in class names" (no jasmin.jar results)
   test_java_types.py  the extension "Types in Java notation" (no jasmin.jar results)
   test_local_names.py  the extension "Names of local variables" (no jasmin.jar results)
   test_single_instruction.py  the fix "Methods with a single instruction" (no jasmin.jar results)
+  test_iinc.py     the fix "The wide prefix of iinc": the bytes of iinc at the limits
   test_pygments_lexer.py  the lexer; every case must lex as with JasminLexer (except
                    a name after iload in ErrGloups.j, which is a local variable)
-tools/fuzz_compare.py   differential fuzzing against jasmin.jar
+tools/fuzz_compare.py   differential fuzzing against jasmin.jar (with the fixed bugs)
+tools/fixed_jasmin.py   builds jasmin.jar with the bugs fixed that pytunia fixes
 ```
 
 Class and method names follow the Java sources of Jasmin (methods in
@@ -148,6 +162,8 @@ Regenerating `tests/expected/` and running `tools/fuzz_compare.py` need
 `jasmin.jar` (the original Jasmin 2.4, expected in `../jasmin-2.4/`). It is
 not in the repository; in iCloud Drive it is
 `Box/Software/jasmin-2.4/jasmin.jar`, so pass its path to `make_expected.py`.
+Both scripts compile the sources in `src/` next to `jasmin.jar` with the
+fixes of `tools/fixed_jasmin.py` (needs `javac`) and use this jar.
 `make_expected.py` must run `jasmin.jar` on Java 8: since Java 19,
 `Float.toString` and `Double.toString` give different results (pytunia
 reproduces Java 8), and so do the messages of some Java exceptions that Jasmin
@@ -161,9 +177,10 @@ contain neither floating point numbers nor errors.
 - Quirks of Jasmin 2.4 that affect the output are kept on purpose (README,
   "Compatibility with Jasmin"). Do not "fix" them, unless they are bugs: the
   author wants bugs fixed even if the class files then differ from Jasmin's.
-  Describe such a fix in the README ("Known differences" and a section of its
-  own) and test it in a test file of its own, since `tests/expected/` holds
-  the results of `jasmin.jar`.
+  Describe such a fix in the README ("Known differences" and a section under
+  "Bugs of Jasmin that pytunia fixes"), add the same fix of Jasmin's sources
+  to `FIXES` in `tools/fixed_jasmin.py`, regenerate the affected cases, and
+  test it in a test file of its own.
 - Java semantics live in javacompat.py: strings are UTF-16 code unit
   sequences, numbers keep their Java type (JavaInteger, JavaLong, ...).
 - `ClassFile` keeps no global state, so assemblies can run in parallel

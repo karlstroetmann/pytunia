@@ -10,18 +10,19 @@ the standard output, the exit status, and which files contain errors.
 results are saved for inspection.  Differences caused by pytunia's
 extensions are expected: a mutation can put a dot into a class name or a
 type in Java notation (e.g. "int") where Jasmin expects a descriptor
-(README, "Dots in class names" and "Types in Java notation").  A mutation
-can also delete all but one instruction of a method, for which Jasmin
-writes an invalid class file (README, "Methods with a single
-instruction").
+(README, "Dots in class names" and "Types in Java notation").  The Java
+version is jasmin.jar with the bugs fixed that pytunia fixes (README,
+"Bugs of Jasmin that pytunia fixes"); it is built from the sources next to
+the given jar by tools/fixed_jasmin.py.
 
 usage: python3 fuzz_compare.py [-n ROUNDS] [-b BATCH] [-s SEED]
                                [--jar JASMIN_JAR] [--keep DIR] files...
 
-Requires java on the PATH.
+Requires java and javac on the PATH.
 """
 
 import argparse
+import atexit
 import os
 import random
 import re
@@ -32,6 +33,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+FIXED_JASMIN = os.path.join(HERE, 'fixed_jasmin.py')
 DEFAULT_JAR = os.path.join(ROOT, os.pardir, 'jasmin-2.4', 'jasmin.jar')
 
 EXTRA_TOKENS = [
@@ -131,8 +133,12 @@ def main():
     for fn in args.files:
         with open(fn, 'rb') as f:
             corpus.append(f.read().decode('utf-8', 'replace'))
-    java = ['java', '-Dfile.encoding=UTF-8', '-jar',
-            os.path.abspath(args.jar)]
+    jar_dir = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, jar_dir, True)
+    fixed = os.path.join(jar_dir, 'jasmin-fixed.jar')
+    subprocess.run([sys.executable, FIXED_JASMIN, os.path.abspath(args.jar),
+                    fixed], check=True, stdout=subprocess.DEVNULL)
+    java = ['java', '-Dfile.encoding=UTF-8', '-jar', fixed]
     python = [sys.executable, '-m', 'pytunia']
     os.environ['PYTHONPATH'] = ROOT + os.pathsep + os.environ.get(
         'PYTHONPATH', '')
